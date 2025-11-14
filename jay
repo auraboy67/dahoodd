@@ -1,0 +1,350 @@
+wait("0.2)
+-- LockOnUI.lua (LocalScript - placed in StarterPlayerScripts)
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = game.Workspace.CurrentCamera
+
+-- UI Setup
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "LockOnUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.new(0, 320, 0, 550)
+frame.Position = UDim2.new(0.02, 0, 0.45, 0)
+frame.BackgroundColor3 = Color3.fromRGB(6, 35, 6)
+frame.BorderSizePixel = 0
+frame.Parent = screenGui
+local uiCorner = Instance.new("UICorner", frame)
+uiCorner.CornerRadius = UDim.new(0, 10)
+
+local frameStroke = Instance.new("UIStroke", frame)
+frameStroke.Thickness = 2
+frameStroke.Color = Color3.fromRGB(0, 200, 0)
+
+-- Labels and Buttons (speed, lock, target part)
+local lockStatus = Instance.new("TextLabel")
+lockStatus.Size = UDim2.new(0, 320, 0, 30)
+lockStatus.Position = UDim2.new(0, 8, 0, 6)
+lockStatus.BackgroundTransparency = 1
+lockStatus.Text = "Lock: OFF (Q)"
+lockStatus.Font = Enum.Font.GothamBold
+lockStatus.TextSize = 16
+lockStatus.TextColor3 = Color3.fromRGB(0, 200, 0)
+lockStatus.TextXAlignment = Enum.TextXAlignment.Left
+lockStatus.Parent = frame
+
+local currentSpeedIndex = 1
+local speedText = Instance.new("TextLabel")
+speedText.Size = UDim2.new(0, 320, 0, 30)
+speedText.Position = UDim2.new(0, 8, 0, 42)
+speedText.BackgroundTransparency = 1
+speedText.Text = "Speed: Normal"
+speedText.Font = Enum.Font.GothamBold
+speedText.TextSize = 16
+speedText.TextColor3 = Color3.fromRGB(0, 200, 0)
+speedText.TextXAlignment = Enum.TextXAlignment.Left
+speedText.Parent = frame
+
+local targetPart = "Head"  -- Default target part is Head
+local partButton = Instance.new("TextButton")
+partButton.Size = UDim2.new(0, 320, 0, 30)
+partButton.Position = UDim2.new(0, 8, 0, 78)
+partButton.BackgroundColor3 = Color3.fromRGB(10, 40, 10)
+partButton.Text = "Target: Head"
+partButton.Font = Enum.Font.GothamBold
+partButton.TextSize = 16
+partButton.TextColor3 = Color3.fromRGB(0, 200, 0)
+partButton.Parent = frame
+
+-- ESP Toggle Button
+local espToggleButton = Instance.new("TextButton")
+espToggleButton.Size = UDim2.new(0, 320, 0, 30)
+espToggleButton.Position = UDim2.new(0, 8, 0, 114)
+espToggleButton.BackgroundColor3 = Color3.fromRGB(10, 40, 10)
+espToggleButton.Text = "Toggle ESP (Off)"
+espToggleButton.Font = Enum.Font.GothamBold
+espToggleButton.TextSize = 16
+espToggleButton.TextColor3 = Color3.fromRGB(0, 200, 0)
+espToggleButton.Parent = frame
+
+-- Teleport to Player Input UI
+local nameTextBox = Instance.new("TextBox")
+nameTextBox.Size = UDim2.new(0, 280, 0, 30)
+nameTextBox.Position = UDim2.new(0, 8, 0, 150)
+nameTextBox.PlaceholderText = "Enter player name"
+nameTextBox.Font = Enum.Font.GothamBold
+nameTextBox.TextSize = 16
+nameTextBox.TextColor3 = Color3.fromRGB(0, 200, 0)
+nameTextBox.BackgroundColor3 = Color3.fromRGB(10, 40, 10)
+nameTextBox.TextXAlignment = Enum.TextXAlignment.Left
+nameTextBox.Parent = frame
+
+local teleportToNamedButton = Instance.new("TextButton")
+teleportToNamedButton.Size = UDim2.new(0, 320, 0, 30)
+teleportToNamedButton.Position = UDim2.new(0, 8, 0, 190)
+teleportToNamedButton.Text = "Teleport to Player"
+teleportToNamedButton.Font = Enum.Font.GothamBold
+teleportToNamedButton.TextSize = 16
+teleportToNamedButton.TextColor3 = Color3.fromRGB(0, 200, 0)
+teleportToNamedButton.BackgroundColor3 = Color3.fromRGB(10, 40, 10)
+teleportToNamedButton.Parent = frame
+
+-- Lock on functionality
+local isLocked = false
+local targetPlayer = nil
+local isESPEnabled = false
+
+local highlights = {}
+
+-- Update lock functionality with wall check
+local function updateLock()
+    if isLocked and targetPlayer then
+        local targetPosition
+        if targetPart == "Head" then
+            if targetPlayer.Character and targetPlayer.Character:FindFirstChild("Head") then
+                targetPosition = targetPlayer.Character.Head.Position
+            end
+        elseif targetPart == "Body" then
+            if targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                targetPosition = targetPlayer.Character.HumanoidRootPart.Position
+            end
+        end
+
+        if targetPosition then
+            local cameraPosition = camera.CFrame.Position
+            local direction = (targetPosition - cameraPosition).Unit
+            local ray = Ray.new(cameraPosition, direction * (targetPosition - cameraPosition).Magnitude)
+            
+            -- Raycast from the camera's position to the target position
+            local hitPart, hitPosition = game.Workspace:FindPartOnRay(ray, player.Character)
+            
+            -- If the ray hits something, use the hit position, otherwise, use the target position
+            local finalPosition = hitPart and hitPosition or targetPosition
+            
+            -- Set the camera CFrame to the position of the target or the wall hit point
+            camera.CFrame = CFrame.new(cameraPosition, finalPosition + direction * 10)
+        end
+    else
+        -- Reset camera if no lock or lock is off
+        camera.CameraSubject = player.Character.Humanoid
+        camera.CameraType = Enum.CameraType.Custom
+    end
+end
+
+-- Add ESP Outline (Highlight) to a character
+local function addESPOutline(character)
+    if character:FindFirstChild("Head") and character ~= player.Character then
+        -- Create a Highlight object to outline the character
+        local highlight = Instance.new("Highlight")
+        highlight.Parent = character
+        highlight.Adornee = character
+        highlight.FillTransparency = 0.7  -- Transparent color fill
+        highlight.OutlineTransparency = 0.3  -- The outline transparency
+        highlight.OutlineColor = Color3.fromRGB(255, 0, 0)  -- Red outline
+        highlight.Enabled = true
+        
+        -- Save the highlight to remove it later
+        table.insert(highlights, highlight)
+    end
+end
+
+-- Remove ESP Outline (Highlight) from a character
+local function removeESPOutline(character)
+    for _, highlight in pairs(highlights) do
+        if highlight.Adornee == character then
+            highlight:Destroy()
+        end
+    end
+end
+
+-- Apply ESP to all players
+Players.PlayerAdded:Connect(function(otherPlayer)
+    otherPlayer.CharacterAdded:Connect(function(character)
+        -- Only apply ESP to players other than the local player
+        if otherPlayer ~= player and isESPEnabled then
+            addESPOutline(character)
+        end
+    end)
+end)
+
+-- ESP Toggle Function
+espToggleButton.MouseButton1Click:Connect(function()
+    isESPEnabled = not isESPEnabled
+    espToggleButton.Text = "Toggle ESP (" .. (isESPEnabled and "On" or "Off") .. ")"
+    
+    -- Apply/remove ESP for all players currently in the game
+    for _, otherPlayer in pairs(Players:GetPlayers()) do
+        if otherPlayer.Character and otherPlayer.Character:FindFirstChild("Head") then
+            if otherPlayer ~= player then
+                if isESPEnabled then
+                    addESPOutline(otherPlayer.Character)
+                else
+                    removeESPOutline(otherPlayer.Character)
+                end
+            end
+        end
+    end
+end)
+
+-- Update the lock status when the player clicks the lock label or presses "Q"
+lockStatus.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        -- Toggle lock state
+        isLocked = not isLocked
+        -- Update the lock status text
+        lockStatus.Text = "Lock: " .. (isLocked and "ON" or "OFF") .. " (Q)"
+
+        -- Find the closest player if locking on
+        if isLocked then
+            local closestPlayer = nil
+            local shortestDistance = math.huge
+            for _, otherPlayer in pairs(Players:GetPlayers()) do
+                if otherPlayer ~= player and otherPlayer.Character and otherPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                    local distance = (player.Character.HumanoidRootPart.Position - otherPlayer.Character.HumanoidRootPart.Position).Magnitude
+                    if distance < shortestDistance then
+                        shortestDistance = distance
+                        closestPlayer = otherPlayer
+                    end
+                end
+            end
+
+            if closestPlayer then
+                targetPlayer = closestPlayer
+                lockStatus.Text = "Lock: ON (Q) Target: " .. closestPlayer.Name
+            end
+        end
+    end
+end)
+
+-- Listen for 'Q' keypress to toggle lock
+UIS.InputBegan:Connect(function(input, gameProcessed)
+    if input.UserInputType == Enum.UserInputType.Keyboard and not gameProcessed then
+        if input.KeyCode == Enum.KeyCode.Q then
+            -- Toggle lock state
+            isLocked = not isLocked
+            lockStatus.Text = "Lock: " .. (isLocked and "ON" or "OFF") .. " (Q)"
+            -- Find the closest player if locking on
+            if isLocked then
+                local closestPlayer = nil
+                local shortestDistance = math.huge
+                for _, otherPlayer in pairs(Players:GetPlayers()) do
+                    if otherPlayer ~= player and otherPlayer.Character and otherPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                        local distance = (player.Character.HumanoidRootPart.Position - otherPlayer.Character.HumanoidRootPart.Position).Magnitude
+                        if distance < shortestDistance then
+                            shortestDistance = distance
+                            closestPlayer = otherPlayer
+                        end
+                    end
+                end
+
+                if closestPlayer then
+                    targetPlayer = closestPlayer
+                    lockStatus.Text = "Lock: ON (Q) Target: " .. closestPlayer.Name
+                end
+            end
+        end
+    end
+end)
+
+-- Teleport to named player functionality
+teleportToNamedButton.MouseButton1Click:Connect(function()
+    local playerName = nameTextBox.Text
+    if playerName and playerName ~= "" then
+        local targetPlayer = Players:FindFirstChild(playerName)
+        if targetPlayer then
+            -- Check if the target player has a valid character and HumanoidRootPart
+            if targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                local targetPosition = targetPlayer.Character.HumanoidRootPart.Position
+                -- Teleport the local player to the target player's HumanoidRootPart position
+                player.Character:SetPrimaryPartCFrame(CFrame.new(targetPosition))
+                print("Teleporting to " .. playerName)
+            else
+                warn("Target player has no valid character or HumanoidRootPart")
+            end
+        else
+            warn("Player with the name '" .. playerName .. "' not found.")
+        end
+    else
+        warn("Please enter a player name.")
+    end
+end)
+
+-- Speed settings (same as before)
+local function changeSpeed(speedIndex)
+    if speedIndex == 1 then
+        -- Normal Speed
+        player.Character.Humanoid.WalkSpeed = 16
+        speedText.Text = "Speed: Normal"
+    elseif speedIndex == 2 then
+        -- Fast Speed
+        player.Character.Humanoid.WalkSpeed = 32
+        speedText.Text = "Speed: Fast"
+    elseif speedIndex == 3 then
+        -- Very Fast Speed
+        player.Character.Humanoid.WalkSpeed = 50
+        speedText.Text = "Speed: Very Fast"
+    end
+end
+
+-- Draggable UI functionality
+local dragging, dragStart, startPos
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
+    end
+end)
+
+frame.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging then
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- Right Ctrl to hide/unhide UI
+local isUIVisible = true
+UIS.InputBegan:Connect(function(input, gameProcessed)
+    if input.UserInputType == Enum.UserInputType.Keyboard and not gameProcessed then
+        if input.KeyCode == Enum.KeyCode.RightControl then
+            isUIVisible = not isUIVisible
+            frame.Visible = isUIVisible
+        end
+    end
+end)
+
+-- Update lock position every frame
+RunService.Heartbeat:Connect(function()
+    updateLock()
+end)
+
+-- Listen for Left Alt to change speed
+UIS.InputBegan:Connect(function(input, gameProcessed)
+    if input.UserInputType == Enum.UserInputType.Keyboard and not gameProcessed then
+        if input.KeyCode == Enum.KeyCode.LeftAlt then
+            -- Change speed when Left Alt is pressed
+            currentSpeedIndex = (currentSpeedIndex % 3) + 1
+            changeSpeed(currentSpeedIndex)
+        elseif input.KeyCode == Enum.KeyCode.RightAlt then
+            -- Toggle target part between Head and Body with Right Alt
+            targetPart = (targetPart == "Head") and "Body" or "Head"
+            partButton.Text = "Target: " .. targetPart
+        end
+    end
+end)
